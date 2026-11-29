@@ -708,7 +708,7 @@ void ThumbnailPopup::ccTouchEnded(CCTouch* pTouch, CCEvent* event){
 
 bool ThumbnailPopup::scrollWheel(float y, float x) {
     CCNode* thumbnail = m_thumbnail;
-    if (!thumbnail) return;
+    if (!thumbnail) return true;
 
     constexpr float zoomSpeed = 0.01f;
 
@@ -717,7 +717,7 @@ bool ThumbnailPopup::scrollWheel(float y, float x) {
     newScale = clip(newScale, 0.25f, 6.f);
 
     if (std::abs(newScale - oldScale) < 0.0001f)
-        return;
+        return true;
 
     CCPoint mouseWorld = getMousePos();
     CCPoint localBefore = thumbnail->convertToNodeSpace(mouseWorld);
