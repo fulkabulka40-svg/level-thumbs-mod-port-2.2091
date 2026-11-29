@@ -25,7 +25,7 @@ void ThumbnailPopup::onOpenFolder(CCObject* sender) {
     Notification::create("Copied ID to clipboard.", nullptr)->show();
 }
 
-class EditNotePopup : public Popup
+class EditNotePopup : public Popup {
 public:
     static EditNotePopup* create(std::string currentNote, Function<void(std::string)> onSubmit) {
         auto ret = new EditNotePopup();
@@ -79,7 +79,7 @@ public:
         textInput->setAnchorPoint({0.f, 0.f});
         textInput->setLabelPlaceholderColor({200, 200, 200});
         textInput->setDelegate(this);
-        textInput->addTextArea(TextArea::create("", "chatFont.fnt", 1.f, 280.f, {0.5f, 0.5f}, 20.f, true));
+        textInput->addTextArea(TextArea::create("", "chatFont.fnt", 1.f, 280.f, {0.5f, 0.5f}, 20.f, true, 0));
         m_mainLayer->addChildAtPosition(textInput, Anchor::Bottom, {0, 85});
         m_textInput = textInput;
 
@@ -706,7 +706,7 @@ void ThumbnailPopup::ccTouchEnded(CCTouch* pTouch, CCEvent* event){
     //geode::log::info("ended");
 }
 
-void ThumbnailPopup::scrollWheel(float y, float x) {
+bool ThumbnailPopup::scrollWheel(float y, float x) {
     CCNode* thumbnail = m_thumbnail;
     if (!thumbnail) return;
 
