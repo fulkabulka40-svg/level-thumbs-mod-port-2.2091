@@ -57,11 +57,12 @@ ThumbnailManager::ThumbnailManager() {
 
     // remove stray files
     std::error_code ec;
-    for (auto const& dir : std::filesystem::directory_iterator(Mod::get()->getSaveDir() / "cache", ec)) {
+    auto cacheBase = std::filesystem::path((Mod::get()->getSaveDir() / "cache").string());
+    for (auto const& dir : std::filesystem::directory_iterator(cacheBase, ec)) {
         for (auto const& f : std::filesystem::directory_iterator(dir, ec)) {
             bool referenced = std::ranges::any_of(m_fileCache,
                 [&](auto const& kv) {
-                    return getThumbnailPath(kv.second.host, kv.second.levelID, kv.second.quality) == f.path();
+                    return getThumbnailPath(kv.second.host, kv.second.levelID, kv.second.quality).string() == f.path().string();
                 }
             );
             if (!referenced) {
@@ -248,30 +249,30 @@ std::string ThumbnailManager::getThumbnailUrl(int32_t levelID, Quality quality) 
 }
 
 #ifndef DISABLE_FILE_CACHING
-std::filesystem::path ThumbnailManager::getThumbnailPath(int32_t levelID, Quality quality) {
+asp::fs::Path ThumbnailManager::getThumbnailPath(int32_t levelID, Quality quality) {
     // i know legacy api uses png, but tracking separate extensions is harder
     return getCacheDirectory() / fmt::format("{}-{}.webp", levelID, quality);
 }
 
-std::filesystem::path ThumbnailManager::getThumbnailPath(std::string_view api, int32_t levelID, Quality quality) {
+asp::fs::Path ThumbnailManager::getThumbnailPath(std::string_view api, int32_t levelID, Quality quality) {
     return Mod::get()->getSaveDir()
-         / "cache"
-         / fmt::to_string(std::hash<std::string_view>{}(api))
-         / fmt::format("{}-{}.webp", levelID, quality);
+        / "cache"
+        / fmt::to_string(std::hash<std::string_view>{}(api))
+        / fmt::format("{}-{}.webp", levelID, quality);
 }
 
-std::filesystem::path const& ThumbnailManager::getCacheDirectory() {
-    static std::filesystem::path path = (
-        listenForSettingChanges<std::string>("level-thumbnails-api", [](std::string val) {
-            path = Mod::get()->getSaveDir() / "cache" / fmt::to_string(std::hash<std::string_view>{}(val));
-        }),
-        Mod::get()->getSaveDir() / "cache" / fmt::to_string(std::hash<std::string_view>{}(Settings::thumbnailAPIBaseURL()))
-    );
+asp::fs::Path const& ThumbnailManager::getCacheDirectory() {
+    static asp::fs::Path path = [] {
+        listenForSettingChanges<std::string>("level-thumbnails-api", [](std::string api) {
+            path = Mod::get()->getSaveDir() / "cache" / fmt::to_string(std::hash<std::string_view>{}(api));
+            (void) asp::fs::createDirAll(path);
+        });
+        return Mod::get()->getSaveDir() / "cache" / fmt::to_string(std::hash<std::string_view>{}(Settings::thumbnailAPIBaseURL()));
+    }();
 
-    std::error_code ec;
-    std::filesystem::create_directories(path, ec);
-    if (ec) {
-        log::warn("Failed to create thumbnail cache directory: {}", ec.message());
+    auto res = asp::fs::createDirAll(path);
+    if (!res) {
+        log::warn("Failed to create thumbnail cache directory: {}", res.unwrapErr());
     }
 
     return path;
@@ -286,17 +287,22 @@ void ThumbnailManager::cleanupFileCacheEntry(int32_t levelID, Quality quality) {
         m_fileCache.erase(it);
     }
 
-    std::error_code ec;
-    std::filesystem::remove(getThumbnailPath(levelID, quality), ec);
-    if (ec) {
-        log::warn("Failed to remove cached thumbnail {}: {}", getThumbnailPath(levelID, quality), ec.message());
+    auto res = asp::fs::removeFile(getThumbnailPath(levelID, quality));
+    if (!res) {
+        log::warn("Failed to remove cached thumbnail {}: {}", getThumbnailPath(levelID, quality), res.unwrapErr());
     }
 }
 
 void ThumbnailManager::saveDiskCache() {
     std::unique_lock lock(m_fileCacheMutex);
     evictDiskCache();
-    if (Settings::thumbnailCacheLimit() == 0) {
+    if (Settings::thumbnailFileCacheLimit() == 0) {
+        return;
+    }
+    
+    std::unique_lock lock(m_fileCacheMutex);
+    evictDiskCache();
+    if (Settings::thumbnailFileCacheLimit() == 0) {
         return;
     }
 
@@ -323,15 +329,13 @@ Result<CCImage*> ThumbnailManager::readImageFromFile(int32_t levelID, Quality qu
     auto path = getThumbnailPath(levelID, quality);
     auto res = file::readBinary(path);
     if (!res) {
-        // delete the corrupted file from cache
-        log::warn("Failed to read cached thumbnail '{}': {}", path, res.unwrapErr());
+        log::warn("Failed to read cached thumbnail {}: {}", path, res.unwrapErr());
         get().cleanupFileCacheEntry(levelID, quality);
         return Err("Failed to read cached thumbnail. Retry download");
     }
 
     auto data = std::move(res).unwrap();
     if (data.empty()) {
-        // delete the corrupted file from cache
         log::warn("Cached thumbnail is empty");
         get().cleanupFileCacheEntry(levelID, quality);
         return Err("Cached thumbnail is empty. Retry download");
@@ -354,10 +358,8 @@ void ThumbnailManager::createTexture(
     int32_t levelID, Quality quality,
     arc::oneshot::Sender<Result<Ref<CCTexture2D>>> tx
 ) {
-    // make sure to delete image on exit
     std::unique_ptr<CCImage> imgPtr(img);
 
-    // create texture
     auto texture = new CCTexture2D();
     if (!texture->initWithImage(img)) {
         delete texture;
@@ -410,10 +412,9 @@ void ThumbnailManager::purgeCaches() {
         m_fileCache.clear();
     }
 
-    std::error_code ec;
-    std::filesystem::remove_all(getCacheDirectory(), ec);
-    if (ec) {
-        log::warn("Failed to clear thumbnail disk cache: {}", ec.message());
+    auto res = asp::fs::removeDirAll(getCacheDirectory());
+    if (!res) {
+        log::warn("Failed to clear thumbnail disk cache: {}", res.unwrapErr());
     }
 }
 
@@ -428,16 +429,15 @@ void ThumbnailManager::evictIfNeeded() {
         return;
     }
 
-    // evict least frequently used
     while (m_thumbnailCache.size() > maxCacheSize) {
         auto it = std::ranges::min_element(
             m_thumbnailCache,
             [](auto const& a, auto const& b) {
-                return a.second.lastAccess < b.second.lastAccess; // evict least recently used
+                return a.second.lastAccess < b.second.lastAccess;
             }
         );
 
-        if (it == m_thumbnailCache.end()) break; // should not happen but just in case
+        if (it == m_thumbnailCache.end()) break;
         m_thumbnailCache.erase(it);
     }
 
@@ -448,17 +448,14 @@ void ThumbnailManager::evictIfNeeded() {
 void ThumbnailManager::evictDiskCache() {
     auto limit = Settings::thumbnailFileCacheLimit();
 
-    // no eviction
     if (limit <= -1) {
         return;
     }
 
-    // delete all files
     if (limit == 0) {
-        std::error_code ec;
-        std::filesystem::remove_all(getCacheDirectory(), ec);
-        if (ec) {
-            log::warn("Failed to clear thumbnail disk cache: {}", ec.message());
+        auto res = asp::fs::removeDirAll(getCacheDirectory());
+        if (!res) {
+            log::warn("Failed to clear thumbnail disk cache: {}", res.unwrapErr());
         } else {
             m_fileCache.clear();
         }
@@ -475,16 +472,16 @@ void ThumbnailManager::evictDiskCache() {
         );
 
         if (it == m_fileCache.end()) break;
-        std::error_code ec;
-        std::filesystem::remove(getThumbnailPath(
+        auto res = asp::fs::removeFile(getThumbnailPath(
             it->second.host,
             it->second.levelID,
             it->second.quality
-        ), ec);
+        ));
 
-        if (ec) {
-            log::warn("Failed to remove cached thumbnail file: {}", ec.message());
+        if (!res) {
+            log::warn("Failed to remove cached thumbnail file: {}", res.unwrapErr());
         }
+
         m_fileCache.erase(it);
     }
 }
@@ -494,6 +491,6 @@ $on_mod(DataSaved) {
 }
 #endif
 
-$on_game(TexturesUnloaded) {
+$on_mod(TexturesUnloaded) {
     ThumbnailManager::get().purgeRuntimeCache();
 }
