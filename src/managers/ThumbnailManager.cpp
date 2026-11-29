@@ -299,12 +299,6 @@ void ThumbnailManager::saveDiskCache() {
     if (Settings::thumbnailFileCacheLimit() == 0) {
         return;
     }
-    
-    std::unique_lock lock(m_fileCacheMutex);
-    evictDiskCache();
-    if (Settings::thumbnailFileCacheLimit() == 0) {
-        return;
-    }
 
     std::unordered_map<std::string, std::vector<matjson::Value>> grouped;
     for (auto const& [key, entry] : m_fileCache) {
@@ -491,6 +485,7 @@ $on_mod(DataSaved) {
 }
 #endif
 
-$on_mod(TexturesUnloaded) {
+$on_game(TexturesUnloaded) {
+{
     ThumbnailManager::get().purgeRuntimeCache();
 }
