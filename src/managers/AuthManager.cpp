@@ -302,4 +302,7 @@ Result<> AuthManager::validateModCompats() const {
 }
 
 AuthManager::LoginFuture AuthManager::login() {
+    co_return Err("Account login is disabled in this 2.2091 port.");
+}
+
     
