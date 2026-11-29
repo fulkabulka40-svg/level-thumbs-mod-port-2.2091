@@ -23,8 +23,8 @@ class $modify(LTPlayLayer, PlayLayer) {
         (void) self.setHookPriority("PlayLayer::destroyPlayer", -0x600000);
     }
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+    if (!PlayLayer::init(level, dontCreateObjects)) {
             return false;
         }
 
@@ -312,23 +312,6 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
         for (auto circle : playLayer->m_circleWaveArray->asExt<CCCircleWave*>()) {
             if (circle->m_target == playLayer->m_player1 || circle->m_target == playLayer->m_player2) {
                 hideCircleNodes.emplace_back(circle);
-            }
-        }
-
-        // hide practice checkpoints
-        std::vector<HideGameObject> hideGameObjects;
-        if (playLayer->m_isPracticeMode) {
-            if (auto current = playLayer->m_currentCheckpoint) {
-                if (auto obj = current->m_physicalCheckpointObject) {
-                    hideGameObjects.emplace_back(obj);
-                }
-            }
-
-            for (auto checkpoint : playLayer->m_checkpointArray->asExt<CheckpointObject*>()) {
-                if (checkpoint == playLayer->m_currentCheckpoint) continue;
-                if (auto obj = checkpoint->m_physicalCheckpointObject) {
-                    hideGameObjects.emplace_back(obj);
-                }
             }
         }
 
