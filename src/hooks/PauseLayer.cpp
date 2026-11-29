@@ -10,8 +10,6 @@
 #include "../utils/RenderTexture.hpp"
 #include "../utils/SubmissionNotes.hpp"
 
-#include <prevter.imageplus/include/api.hpp>
-
 using namespace geode::prelude;
 
 class $modify(LTPlayLayer, PlayLayer) {
@@ -154,6 +152,9 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
     }
 
     void onScreenshot(CCObject*) {
+    FLAlertLayer::create("Disabled", "Taking screenshots is disabled in this 2.2091 port.", "OK")->show();
+    return;
+
     #ifdef GEODE_IS_MOBILE
         if (!Loader::get()->getLoadedMod("weebify.high-graphics-android")) {
             MDPopup::create(
@@ -492,20 +493,6 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
             return;
         }
 
-        auto res = imgp::encode::webp(data.get(), 1920, 1080, true, 100);
-        if (!res) {
-            log::error("Failed to take screenshot: {}", res.unwrapErr());
-            return;
-        }
-
-        auto levelID = playLayer->m_level->m_levelID;
-        auto saveDir = Mod::get()->getSaveDir() / fmt::format("{}.webp", levelID);
-        if (auto saveRes = file::writeBinary(saveDir, *res); !saveRes) {
-            log::error("Failed to save screenshot: {}", saveRes.unwrapErr());
-            return;
-        }
-
-        ThumbnailPopup::create(levelID, string::pathToString(saveDir), notes::buildSubmissionNote())->show();
     }
 
     static void GLScalef(float x, float y, float z) {
