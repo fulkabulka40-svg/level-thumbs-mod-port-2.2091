@@ -1,5 +1,6 @@
 #pragma once
 #include <shared_mutex>
+#include <asp/fs.hpp>
 #include <Geode/Geode.hpp>
 
 #define USER_AGENT "LevelThumbnails/" GEODE_PLATFORM_NAME "/" MOD_VERSION
@@ -35,15 +36,15 @@ public:
 
     using ThumbnailKey = geode::utils::StringBuffer<128>;
 
-    std::optional<geode::Ref<cocos2d::CCTexture2D>> getThumbnail(int32_t levelID, Quality quality = Quality::High);
-    FetchFuture fetchThumbnail(int32_t levelID, Quality quality = Quality::High, ProgressCallback progress = nullptr);
-    CacheState getCacheState(int32_t levelID, Quality quality = Quality::High);
+    std::optional<geode::Ref<cocos2d::CCTexture2D>> getThumbnail(int32_t levelID, Quality quality = Quality::Small);
+    FetchFuture fetchThumbnail(int32_t levelID, Quality quality = Quality::Small, ProgressCallback progress = nullptr);
+    CacheState getCacheState(int32_t levelID, Quality quality = Quality::Small);
 
-    static std::string getThumbnailUrl(int32_t levelID, Quality quality = Quality::High);
-    static std::filesystem::path getThumbnailPath(int32_t levelID, Quality quality = Quality::High);
-    static std::filesystem::path getThumbnailPath(std::string_view api, int32_t levelID, Quality quality);
+    static std::string getThumbnailUrl(int32_t levelID, Quality quality = Quality::Small);
+    static asp::fs::Path getThumbnailPath(int32_t levelID, Quality quality = Quality::Small);
+    static asp::fs::Path getThumbnailPath(std::string_view api, int32_t levelID, Quality quality = Quality::Small);
 
-    static std::filesystem::path const& getCacheDirectory();
+    static asp::fs::Path const& getCacheDirectory();
 
     void cleanupFileCacheEntry(int32_t levelID, Quality quality);
 
