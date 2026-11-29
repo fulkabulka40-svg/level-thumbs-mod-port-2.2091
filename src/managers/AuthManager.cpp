@@ -221,6 +221,7 @@ void AuthManager::initialSync() {
                 .bannedMods = data["banned_mods"].as<std::vector<std::string>>().unwrapOrDefault(),
                                 .bannedSettings = data["banned_settings"].asStringMap<std::vector<std::string>>().unwrapOrDefault()
                 
+                
             };
         }
     );
