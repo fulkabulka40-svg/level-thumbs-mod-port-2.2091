@@ -485,7 +485,7 @@ $on_mod(DataSaved) {
 }
 #endif
 
-$on_game(TextureUnloaded) {
-{
+$on_game(TexturesUnloaded) {
     ThumbnailManager::get().purgeRuntimeCache();
 }
+
