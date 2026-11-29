@@ -219,7 +219,8 @@ void AuthManager::initialSync() {
                 .gdBaseUrl = data["gd_base"].asString().unwrapOrDefault(),
                 .argonBaseUrl = data["argon_host"].asString().unwrapOrDefault(),
                 .bannedMods = data["banned_mods"].as<std::vector<std::string>>().unwrapOrDefault(),
-                .bannedSettings = data["banned_settings"].asStringMap<std::vector<std::string>>().unwrapOrDefault()
+                                .bannedSettings = data["banned_settings"].asStringMap<std::vector<std::string>>().unwrapOrDefault()
+                
             };
         }
     );
