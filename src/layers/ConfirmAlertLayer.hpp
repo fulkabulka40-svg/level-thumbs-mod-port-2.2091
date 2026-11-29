@@ -81,7 +81,7 @@ class ConfirmAlertLayer : public CCLayerColor {
         if (!m_containsBorder) {
             if (!m_scrollable) {
                 textArea = TextArea::create(
-                    std::move(caption), "chatFont.fnt", 1.0, width - 60.0f, CCPointMake(0.5, 0.5), 20.0, false
+                    std::move(caption), "chatFont.fnt", 1.0, width - 60.0f, CCPointMake(0.5, 0.5), 20.0, false, 0
                 );
                 m_mainLayer->addChild(textArea, 3);
                 height = textArea->m_obRect.size.height + 120;
