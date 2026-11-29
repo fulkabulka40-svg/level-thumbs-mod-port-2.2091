@@ -80,12 +80,6 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
 
     if (!this->isLoggedIn()) {
         GEODE_CO_UNWRAP(co_await this->login());
-
-        }
-
-        if (data->serverUrl != m_serverMetadata->gdBaseUrl) {
-            co_return Err("Incompatible Geometry Dash server URL: <cr>{}</c> (expected <cy>{}</c>)", data->serverUrl, m_serverMetadata->gdBaseUrl);
-        }
     }
 
     if (onProgress) onProgress("Uploading...");
@@ -116,8 +110,8 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
     auto err = getErrorMessage(res);
 
     switch (code) {
-        case 400: co_return Err("<cr>{}</c>", err); // bad request: invalid image, broken notes
-        case 423: { // locked
+        case 400: co_return Err("<cr>{}</c>", err);
+        case 423: {
             if (auto reasonRes = res.json().unwrapOrDefault()["reason"].asString()) {
                 co_return Err(
                     "Submissions are currently <cr>locked</c> for this level.\nReason: <cy>{}</c>",
@@ -126,10 +120,10 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
             }
             co_return Err("Submissions are currently <cr>locked</c> for this level.");
         }
-        case 403: [[fallthrough]]; // forbidden: user banned
-        case 426: [[fallthrough]]; // upgrade required: mod/gd outdated
-        case 429: [[fallthrough]]; // too many requests: ran out of energy
-        case 503: co_return Err(std::move(err)); // service unavailable: server down
+        case 403: [[fallthrough]];
+        case 426: [[fallthrough]];
+        case 429: [[fallthrough]];
+        case 503: co_return Err(std::move(err));
         default: break;
     }
 
@@ -138,7 +132,7 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
 }
 
 AuthManager::LinkFuture AuthManager::linkAccount(std::string linkSecret) {
-    if (!this->isLoggedIn()){
+    if (!this->isLoggedIn()) {
         auto loginRes = co_await this->login();
         if (!loginRes) {
             co_return Err(std::move(loginRes).unwrapErr());
@@ -225,7 +219,7 @@ void AuthManager::initialSync() {
                 .gdBaseUrl = data["gd_base"].asString().unwrapOrDefault(),
                 .argonBaseUrl = data["argon_host"].asString().unwrapOrDefault(),
                 .bannedMods = data["banned_mods"].as<std::vector<std::string>>().unwrapOrDefault(),
-                .bannedSettings = data["banned_settings"].as<StringMap<std::vector<std::string>>>().unwrapOrDefault()
+                .bannedSettings = data["banned_settings"].asStringMap<std::vector<std::string>>().unwrapOrDefault()
             };
         }
     );
@@ -250,14 +244,14 @@ AuthManager::BadgeFuture AuthManager::fetchBadgeForAccount(int accountID) {
 
     auto res = co_await web::WebRequest()
         .userAgent(USER_AGENT)
-        .get(fmt::format("{}/user/gd/{}", Settings::thumbnailAPIBaseURL(), accountID));
+        .get(fmt::format("{}/user/{}", Settings::thumbnailAPIBaseURL(), accountID));
 
     if (!res.ok()) {
         log::error("Badge fetch failed: {}", res.string().unwrapOrDefault());
         co_return Err(getErrorMessage(res));
     }
 
-    auto role = res.json().unwrapOrDefault()["data"]["role"].asString().unwrapOrDefault();
+    auto role = res.json().unwrapOrDefault()["data"]["role"].asString().unwrapOr("user");
     auto role_enum = getRoleByName(role);
     m_badgeCache[accountID] = role_enum;
 
@@ -269,96 +263,43 @@ Result<> AuthManager::validateModCompats() const {
         return Ok();
     }
 
-    // check for banned mods
-    {
-        StringBuffer<> buf("Thumbnails <cr>can not be taken</c> due to the following mods being enabled:\n");
+    StringBuffer<> buf("Thumbnails <cr>can not be taken</c> due to the following incompatible mods:\n");
 
-        bool hasBannedMods = false;
-        for (auto const& modID : m_serverMetadata->bannedMods) {
-            if (Loader::get()->isModLoaded(modID)) {
-                buf.append("\n<mod:{}>\n", modID);
-                hasBannedMods = true;
-            }
-        }
-
-        if (hasBannedMods) {
-            return Err(buf.str());
+    bool hasBannedMods = false;
+    for (auto const& modID : m_serverMetadata->bannedMods) {
+        if (Loader::get()->isModLoaded(modID)) {
+            buf.append("\n<cy>{}</c>", modID);
+            hasBannedMods = true;
         }
     }
 
-    // check for banned settings
-    {
-        StringBuffer<> buf("Thumbnails <cr>can not be taken</c> due to the following settings being enabled:\n");
+    if (hasBannedMods) {
+        return Err(buf.str());
+    }
 
-        bool hasBannedSettings = false;
-        for (auto const& [modID, settings] : m_serverMetadata->bannedSettings) {
-            auto mod = Loader::get()->getLoadedMod(modID);
-            if (!mod) continue;
+    StringBuffer<> buf2("Thumbnails <cr>can not be taken</c> due to the following incompatible settings:\n");
 
-            for (auto const& setting : settings) {
-                if (mod->getSettingValue<bool>(setting)) {
-                    auto settingInfo = mod->getSetting(setting);
-                    if (!settingInfo) continue;
-                    buf.append("- \"<co>{}</c>\" (<cj>{}</c>)", settingInfo->getDisplayName(), mod->getName());
-                    hasBannedSettings = true;
-                }
+    bool hasBannedSettings = false;
+    for (auto const& [modID, settings] : m_serverMetadata->bannedSettings) {
+        auto mod = Loader::get()->getLoadedMod(modID);
+        if (!mod) continue;
+
+        for (auto const& setting : settings) {
+            if (mod->getSettingValue<bool>(setting)) {
+                auto settingInfo = mod->getSetting(setting);
+                if (!settingInfo) continue;
+                buf2.append("\n\"<co>{}</c>\" (<cj>{}</c>)", settingInfo->getDisplayName(), mod->getName());
+                hasBannedSettings = true;
             }
         }
+    }
 
-        if (hasBannedSettings) {
-            return Err(buf.str());
-        }
+    if (hasBannedSettings) {
+        return Err(buf2.str());
     }
 
     return Ok();
 }
 
 AuthManager::LoginFuture AuthManager::login() {
-AuthManager::LoginFuture AuthManager::login() {
-    co_return Err("Account login is disabled in this 2.2091 port.");
-}
-    std::string username = GJAccountManager::get()->m_username;
-
-    auto token = std::move(argonRes).unwrap();
-    web::WebResponse res = co_await web::WebRequest()
-        .bodyJSON(matjson::makeObject({
-            {"account_id", accID},
-            {"user_id", userID},
-            {"username", std::move(username)},
-            {"argon_token", std::move(token)}
-        }))
-        .userAgent(USER_AGENT)
-        .post(fmt::format("{}/auth/login", Settings::thumbnailAPIBaseURL()));
-
-    if (!res.ok()) {
-        log::error("Login request failed: {}", res.string().unwrapOrDefault());
-        co_return Err(getErrorMessage(res));
-    }
-
-    Mod::get()->setSavedValue<std::string>(
-        "token", res.json().unwrapOrDefault()["token"].asString().unwrapOrDefault()
-    );
-
-    co_return Ok("Logged in <cg>successfully</c>!");
-}
-
-std::string AuthManager::getToken() {
-    return Mod::get()->getSavedValue<std::string>("token");
-}
-
-class $modify(AccountHelpLayer) {
-    void FLAlert_Clicked(FLAlertLayer* p0, bool p1) override {
-        if (p0->getTag() == 4 && p1){
-            Mod::get()->getSaveContainer().erase("token");
-        }
-        AccountHelpLayer::FLAlert_Clicked(p0, p1);
-    }
-};
-
-$on_mod(Loaded) {
-    listenForSettingChanges<std::string>("level-thumbnails-api", [](std::string value) {
-        Mod::get()->getSaveContainer().erase("token");
-    });
-
-    AuthManager::get().initialSync();
-}
+    
