@@ -1,6 +1,5 @@
 #include "ThumbnailPopup.hpp"
 #include <chrono>
-#include <argon/argon.hpp>
 #include <fmt/format.h>
 #include <Geode/Geode.hpp>
 #include <Geode/cocos/textures/CCTextureCache.h>
