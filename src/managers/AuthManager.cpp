@@ -4,7 +4,6 @@
 #include <Geode/Result.hpp>
 #include <matjson.hpp>
 #include <string>
-#include <argon/argon.hpp>
 #include <Geode/modify/AccountHelpLayer.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/utils/web.hpp>
@@ -81,15 +80,7 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
 
     if (!this->isLoggedIn()) {
         GEODE_CO_UNWRAP(co_await this->login());
-    }
 
-    if (m_serverMetadata.has_value()) {
-        auto data = co_await async::waitForMainThread<argon::AccountData>([] {
-            return argon::getGameAccountData();
-        });
-
-        if (!data->valid()) {
-            co_return Err("Invalid account data");
         }
 
         if (data->serverUrl != m_serverMetadata->gdBaseUrl) {
@@ -323,33 +314,9 @@ Result<> AuthManager::validateModCompats() const {
 }
 
 AuthManager::LoginFuture AuthManager::login() {
-    if (GJAccountManager::get()->m_accountID == 0) {
-        co_return Err("Not logged into Geometry Dash account!");
-    }
-
-    auto data = co_await async::waitForMainThread<argon::AccountData>([] {
-        return argon::getGameAccountData();
-    });
-
-    if (!data->valid()) {
-        co_return Err("Argon authentication failed: <cr>invalid game data</r>");
-    }
-
-    if (m_serverMetadata.has_value()) {
-        if (data->serverUrl != m_serverMetadata->gdBaseUrl) {
-            co_return Err("Incompatible Geometry Dash server URL: <cr>{}</c> (expected <cy>{}</c>)", data->serverUrl, m_serverMetadata->gdBaseUrl);
-        }
-
-        GEODE_CO_UNWRAP(argon::setServerUrl(m_serverMetadata->argonBaseUrl));
-    }
-
-    auto argonRes = co_await argon::startAuth(data.value());
-    if (!argonRes) {
-        co_return Err(fmt::format("Argon auth error: {}", argonRes.unwrapErr()));
-    }
-
-    auto accID = GJAccountManager::get()->m_accountID;
-    auto userID = GameManager::get()->m_playerUserID.value();
+AuthManager::LoginFuture AuthManager::login() {
+    co_return Err("Account login is disabled in this 2.2091 port.");
+}
     std::string username = GJAccountManager::get()->m_username;
 
     auto token = std::move(argonRes).unwrap();
