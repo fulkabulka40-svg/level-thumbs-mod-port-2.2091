@@ -726,4 +726,5 @@ bool ThumbnailPopup::scrollWheel(float y, float x) {
     CCPoint worldAfter = thumbnail->convertToWorldSpace(localBefore);
     CCPoint diff = mouseWorld - worldAfter;
     thumbnail->setPosition(thumbnail->getPosition() + diff);
+    return true;
 }
