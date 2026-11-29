@@ -84,7 +84,8 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
 
     if (onProgress) onProgress("Uploading...");
 
-    GEODE_CO_UNWRAP_INTO(auto readRes, file::readBinary(filename));
+    GEODE_CO_UNWRAP_INTO(auto readRes, file::readBinary(filename.string())
+);
 
     auto res = co_await web::WebRequest()
         .header("Authorization", fmt::format("Bearer {}", Mod::get()->getSavedValue<std::string>("token")))
@@ -218,8 +219,9 @@ void AuthManager::initialSync() {
             m_serverMetadata = ServerMetadata{
                 .gdBaseUrl = data["gd_base"].asString().unwrapOrDefault(),
                 .argonBaseUrl = data["argon_host"].asString().unwrapOrDefault(),
-                .bannedMods = data["banned_mods"].as<std::vector<std::string>>().unwrapOrDefault(),
-                                .bannedSettings = data["banned_settings"].asStringMap<std::vector<std::string>>().unwrapOrDefault()
+                .bannedMods = {},
+                                .bannedSettings = {}
+        
                 
                 
             };
